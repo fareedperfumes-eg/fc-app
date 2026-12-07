@@ -1,0 +1,4 @@
+# Internal pricing tool — not a public site.
+# The app itself also carries <meta name="robots" content="noindex,nofollow">.
+User-agent: *
+Disallow: /
