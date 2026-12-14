@@ -4,10 +4,44 @@
  - catalog-prices.json (public selling prices for the catalog / website, selling prices only)
  - state.enc           (encrypted memory of last good run)
 Secret FC_CONFIG (env) holds private settings. Never prints prices."""
-import os,sys,json,hmac,hashlib,struct,time,urllib.request,datetime,base64
+import os,sys,re,json,hmac,hashlib,struct,time,urllib.request,datetime,base64
+from collections import Counter
 HERE=os.path.dirname(os.path.abspath(__file__)); ROOT=os.path.dirname(HERE)
 B='https://firestore.googleapis.com/v1/projects/elbokhary-b33c3/databases/(default)/documents/system/'
 FORCE=os.environ.get('FORCE')=='1'
+# --- Halim house price lists (live, scraped daily; same markup the worker feed reads)
+HALIM=[('argeville','حليم · أرجيفيل Argeville'),('givaudan','حليم · جيفودان GIVAUDAN'),('mane','حليم · مان MANE'),
+       ('technicoflor','حليم · تكنيكو فلور TechnicoFlor'),('luzi','حليم · لوزي LUZI'),('bell','حليم · بيل Bell'),
+       ('general-aromatic','حليم · جنرال أروماتيك'),('aromatic','حليم · أروماتك'),('essences-parfums','حليم · إيسنسز آند بارفان'),
+       ('sfa','حليم · إس إف إيه SFA'),('romessence','حليم · روميسنس'),('lutus','حليم · لوتس LUTUS')]
+HALIM_UA='Mozilla/5.0 (compatible; FareedPriceFeed/1.0)'
+HALIM_URL='https://halimperfumes.com/en/brands/%s/'
+def hpage(slug):
+    req=urllib.request.Request(HALIM_URL%slug,headers={'User-Agent':HALIM_UA})
+    for a in range(3):
+        try:
+            with urllib.request.urlopen(req,timeout=45) as r: return r.read().decode('utf8','replace')
+        except Exception: time.sleep(3)
+    return None
+def hrows(h):
+    out=[]
+    for b in re.findall(r'<li class="orow"[\s\S]*?</li>',h or ''):
+        p=re.search(r'data-p="(\d+)"',b); nm=re.search(r'<small[^>]*>([^<]*)</small>',b)
+        if not(p and nm): continue
+        v=int(p.group(1))
+        if v<=0 or v>500000: continue
+        br=re.search(r'data-x="([^"]*)"',b); cd=re.search(r'<code>([^<]*)</code>',b)
+        out.append([cd.group(1).strip() if cd else '',nm.group(1).strip(),br.group(1).strip() if br else '',v])
+    return out
+def halim_all(st):
+    prevh=(st or {}).get('halim',{}); got={}; bad=[]
+    for slug,_ in HALIM:
+        r=hrows(hpage(slug)); old=prevh.get(slug) or []
+        if not r or (len(old)>=100 and len(r)<len(old)*0.7):
+            bad.append(slug); r=old
+        got[slug]=r
+        time.sleep(1.2)
+    return got,bad
 def val(v):
     for k in ('stringValue','integerValue','doubleValue','booleanValue','timestampValue'):
         if k in v: return int(v[k]) if k=='integerValue' else (float(v[k]) if k=='doubleValue' else v[k])
@@ -53,7 +87,9 @@ def main():
     if os.path.exists(sp): st=json.loads(dec(sk,open(sp,'rb').read()))
     m=get('bukhari_meta'); upd=m.get('updatedAt'); n=m.get('productChunkCount')
     if not isinstance(upd,int) or not isinstance(n,int) or n<1 or n>20: raise SystemExit('META_BAD')
-    if st and st.get('updatedAt')==upd and not FORCE:
+    hgot,hbad=halim_all(st)
+    hfp=hashlib.sha256(json.dumps(hgot,sort_keys=True,ensure_ascii=False).encode()).hexdigest()[:16]
+    if st and st.get('updatedAt')==upd and st.get('hfp')==hfp and not FORCE:
         status(upd,'nochange'); print('NO_CHANGE feed unchanged'); return
     items=[]
     for i in range(n): items+=get('bukhari_chunk_%d'%i).get('items',[])
@@ -87,6 +123,23 @@ def main():
         if ci is None: continue
         br=it.get('brand') or ''
         out.append([it['name']+' — '+br,ci,p])
+    # --- Halim house lists: one row per (oil, house), each with that house's own price
+    hcount=0
+    for slug,label in HALIM:
+        rs=hgot.get(slug) or []
+        if not rs: continue
+        ci=cidx.get(label)
+        if ci is None: co.append(label); ci=cidx[label]=len(co)-1
+        lab=[(nm+' — '+br).strip(' —') for _c,nm,br,p in rs]
+        seen=Counter(lab); done=set(); used=Counter()
+        for (cd,nm,br,p),base in zip(rs,lab):
+            L=base+' · '+cd if (seen[base]>1 and cd) else base
+            if (L,p) in done: continue
+            if used[L]:
+                L=L+' · '+str(p)
+                if (L,p) in done: continue
+            done.add((L,p)); used[L]+=1
+            out.append([L,ci,p]); hcount+=1
     # --- oil costs linked to Bukhari rows
     links=[]; lost=[]
     for L in cfg['links']:
@@ -117,8 +170,8 @@ def main():
     open(os.path.join(ROOT,'prices.bin'),'wb').write(hyb(pub,json.dumps(payload,ensure_ascii=False,separators=(',',':')).encode()))
     pj={'updated':now.strftime('%Y-%m-%d'),'updated_ar':ardate(now),'items':cat}
     open(os.path.join(ROOT,'catalog-prices.json'),'w',encoding='utf8').write(json.dumps(pj,ensure_ascii=False,indent=1))
-    ns={'updatedAt':upd,'count':len(items),'prices':{i:p for i,(it,p) in rows.items()},'pend':newpend}
+    ns={'updatedAt':upd,'count':len(items),'prices':{i:p for i,(it,p) in rows.items()},'pend':newpend,'hfp':hfp,'halim':hgot}
     open(sp,'wb').write(enc(sk,json.dumps(ns).encode()))
     status(upd,'updated')
-    print('OK rows=%d changed=%d held=%d bad=%d unknown_company=%d links=%d lost=%d catalog_items=%d catalog_held=%d'%(len(out),changed,len(held),bad,unknown_co,len(links),len(lost),len(cat),catheld))
+    print('OK rows=%d changed=%d held=%d bad=%d unknown_company=%d links=%d lost=%d catalog_items=%d catalog_held=%d halim=%d halim_bad=%d'%(len(out),changed,len(held),bad,unknown_co,len(links),len(lost),len(cat),catheld,hcount,len(hbad)))
 if __name__=='__main__': main()
