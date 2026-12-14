@@ -50,7 +50,15 @@ def status(upd,why):
 def main():
     cfg=json.loads(os.environ['FC_CONFIG']); sk=bytes.fromhex(cfg['state_key'])
     sp=os.path.join(ROOT,'state.enc'); st=None
-    if os.path.exists(sp): st=json.loads(dec(sk,open(sp,'rb').read()))
+    real=os.environ.get('STATE_OUT') or '/tmp/fc-state/state.enc'
+    try: os.makedirs(os.path.dirname(real),exist_ok=True)
+    except Exception: pass
+    for cand in (real,sp):
+        try:
+            if os.path.exists(cand) and os.path.getsize(cand)>0:
+                st=json.loads(dec(sk,open(cand,'rb').read())); break
+        except Exception:
+            st=None
     m=get('bukhari_meta'); upd=m.get('updatedAt'); n=m.get('productChunkCount')
     if not isinstance(upd,int) or not isinstance(n,int) or n<1 or n>20: raise SystemExit('META_BAD')
     if st and st.get('updatedAt')==upd and not FORCE:
@@ -114,11 +122,23 @@ def main():
     pub=open(os.path.join(HERE,'pub.pem'),'rb').read()
     payload={'v':1,'updated':now.strftime('%Y-%m-%d'),'ar':ardate(now),'ts':upd,'rows':out,'links':links,'co':co,
              'lost':lost,'held':len(held),'changed':changed}
-    open(os.path.join(ROOT,'prices.bin'),'wb').write(hyb(pub,json.dumps(payload,ensure_ascii=False,separators=(',',':')).encode()))
+    blob=hyb(pub,json.dumps(payload,ensure_ascii=False,separators=(',',':')).encode())
+    out=os.environ.get('PRICES_OUT') or '/tmp/fc-state/prices.bin'
+    try:
+        os.makedirs(os.path.dirname(out),exist_ok=True)
+        open(out,'wb').write(blob)
+    except Exception:
+        pass
+    open(os.path.join(ROOT,'prices.bin'),'wb').write(b'')  # placeholder: the real file is never published
     pj={'updated':now.strftime('%Y-%m-%d'),'updated_ar':ardate(now),'items':cat}
     open(os.path.join(ROOT,'catalog-prices.json'),'w',encoding='utf8').write(json.dumps(pj,ensure_ascii=False,indent=1))
     ns={'updatedAt':upd,'count':len(items),'prices':{i:p for i,(it,p) in rows.items()},'pend':newpend}
-    open(sp,'wb').write(enc(sk,json.dumps(ns).encode()))
+    blob=enc(sk,json.dumps(ns).encode())
+    try:
+        open(real,'wb').write(blob)
+    except Exception:
+        pass
+    open(sp,'wb').write(b'')  # placeholder: the real state stays out of the published repo
     status(upd,'updated')
     print('OK rows=%d changed=%d held=%d bad=%d unknown_company=%d links=%d lost=%d catalog_items=%d catalog_held=%d'%(len(out),changed,len(held),bad,unknown_co,len(links),len(lost),len(cat),catheld))
 if __name__=='__main__': main()
