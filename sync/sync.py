@@ -10,10 +10,11 @@ HERE=os.path.dirname(os.path.abspath(__file__)); ROOT=os.path.dirname(HERE)
 B='https://firestore.googleapis.com/v1/projects/elbokhary-b33c3/databases/(default)/documents/system/'
 FORCE=os.environ.get('FORCE')=='1'
 # --- Halim house price lists (live, scraped daily; same markup the worker feed reads)
-HALIM=[('argeville','حليم · أرجيفيل Argeville'),('givaudan','حليم · جيفودان GIVAUDAN'),('mane','حليم · مان MANE'),
-       ('technicoflor','حليم · تكنيكو فلور TechnicoFlor'),('luzi','حليم · لوزي LUZI'),('bell','حليم · بيل Bell'),
-       ('general-aromatic','حليم · جنرال أروماتيك'),('aromatic','حليم · أروماتك'),('essences-parfums','حليم · إيسنسز آند بارفان'),
-       ('sfa','حليم · إس إف إيه SFA'),('romessence','حليم · روميسنس'),('lutus','حليم · لوتس LUTUS')]
+HALIM=[('argeville','أرجيفيل Argeville'),('givaudan','جيفودان Givaudan'),('mane','مان MANE'),
+       ('technicoflor','تكنيكو فلور TechnicoFlor'),('luzi','لوزي LUZI'),('bell','بيل Bell'),
+       ('general-aromatic','جنرال أروماتيك General Aromatic'),('aromatic','أروماتك Aromatic'),
+       ('essences-parfums','إيسنسز آند بارفان Essences & Parfums'),('sfa','إس إف إيه SFA'),
+       ('romessence','روميسنس Romessence'),('lutus','لوتس LUTUS')]
 HALIM_UA='Mozilla/5.0 (compatible; FareedPriceFeed/1.0)'
 HALIM_URL='https://halimperfumes.com/en/brands/%s/'
 def hpage(slug):
@@ -173,5 +174,5 @@ def main():
     ns={'updatedAt':upd,'count':len(items),'prices':{i:p for i,(it,p) in rows.items()},'pend':newpend,'hfp':hfp,'halim':hgot}
     open(sp,'wb').write(enc(sk,json.dumps(ns).encode()))
     status(upd,'updated')
-    print('OK rows=%d changed=%d held=%d bad=%d unknown_company=%d links=%d lost=%d catalog_items=%d catalog_held=%d halim=%d halim_bad=%d'%(len(out),changed,len(held),bad,unknown_co,len(links),len(lost),len(cat),catheld,hcount,len(hbad)))
+    print('OK rows=%d changed=%d held=%d bad=%d unknown_company=%d links=%d lost=%d catalog_items=%d catalog_held=%d halim=%d halim_bad=%d co=%d'%(len(out),changed,len(held),bad,unknown_co,len(links),len(lost),len(cat),catheld,hcount,len(hbad),len(co)))
 if __name__=='__main__': main()
