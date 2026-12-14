@@ -123,7 +123,7 @@ def main():
             co.append(it['companyName']); ci=cidx[it['companyName']]=len(co)-1; unknown_co+=1
         if ci is None: continue
         br=it.get('brand') or ''
-        out.append([it['name']+' — '+br,ci,p])
+        out.append([it['name']+' — '+br,ci,p,0])
     # --- Halim house lists: one row per (oil, house), each with that house's own price
     hcount=0
     for slug,label in HALIM:
@@ -140,7 +140,7 @@ def main():
                 L=L+' · '+str(p)
                 if (L,p) in done: continue
             done.add((L,p)); used[L]+=1
-            out.append([L,ci,p]); hcount+=1
+            out.append([L,ci,p,1]); hcount+=1   # 4th field: supplier list (1 = حليم جروب); the app reads it once rebuilt
     # --- oil costs linked to Bukhari rows
     links=[]; lost=[]
     for L in cfg['links']:
