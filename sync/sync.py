@@ -46,7 +46,7 @@ def halim_all(st):
 # Section headings and pricing notes in the supplier lists are not oils. Proven on the
 # live feeds: one row of the 4,330 Bokhary items and none of the 5,237 Halim rows.
 # Never key on price or on a '-' code: real oils carry both.
-NOTE_RE=re.compile(r'^(?:اسعار|أسعار)|كيلو|^ملاحظ')
+NOTE_RE=re.compile(r'^(?:اسعار|أسعار)|(?:^|[\s(])كيلو(?:[\s)]|$)|^ملاحظ')
 def is_note(nm): return bool(NOTE_RE.search(str(nm or '').strip()))
 def val(v):
     for k in ('stringValue','integerValue','doubleValue','booleanValue','timestampValue'):
