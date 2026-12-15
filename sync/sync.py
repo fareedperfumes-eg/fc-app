@@ -19,10 +19,12 @@ HALIM_UA='Mozilla/5.0 (compatible; FareedPriceFeed/1.0)'
 HALIM_URL='https://halimperfumes.com/en/brands/%s/'
 def hpage(slug):
     req=urllib.request.Request(HALIM_URL%slug,headers={'User-Agent':HALIM_UA})
-    for a in range(3):
+    # Two tries at 15s: a stalled supplier page must not eat the job's budget
+    # (12 pages x 3 x 45s cancelled a real run at the 10-minute limit on 2026-12-15).
+    for a in range(2):
         try:
-            with urllib.request.urlopen(req,timeout=45) as r: return r.read().decode('utf8','replace')
-        except Exception: time.sleep(3)
+            with urllib.request.urlopen(req,timeout=15) as r: return r.read().decode('utf8','replace')
+        except Exception: time.sleep(2)
     return None
 def hrows(h):
     out=[]
