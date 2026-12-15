@@ -43,6 +43,11 @@ def halim_all(st):
         got[slug]=r
         time.sleep(1.2)
     return got,bad
+# Section headings and pricing notes in the supplier lists are not oils. Proven on the
+# live feeds: one row of the 4,330 Bokhary items and none of the 5,237 Halim rows.
+# Never key on price or on a '-' code: real oils carry both.
+NOTE_RE=re.compile(r'^(?:اسعار|أسعار)|كيلو|^ملاحظ')
+def is_note(nm): return bool(NOTE_RE.search(str(nm or '').strip()))
 def val(v):
     for k in ('stringValue','integerValue','doubleValue','booleanValue','timestampValue'):
         if k in v: return int(v[k]) if k=='integerValue' else (float(v[k]) if k=='doubleValue' else v[k])
@@ -100,13 +105,14 @@ def main():
     if len(items)<3000: raise SystemExit('ABORT too few items')
     if pc and abs(len(items)-pc)>pc*0.10: raise SystemExit('ABORT product count moved more than 10 percent')
     if isinstance(tot,int) and abs(tot-len(items))>len(items)*0.02: raise SystemExit('ABORT meta count mismatch')
-    bad=0; rows={}; held=[]; changed=0; pend=(st or {}).get('pend',{}); newpend={}
+    bad=0; notes=0; rows={}; held=[]; changed=0; pend=(st or {}).get('pend',{}); newpend={}
     seen={}
     for it in items:
         i=key(it); seen[i]=seen.get(i,0)+1
         if seen[i]>1: i=i+'#%d'%seen[i]
         p=it.get('price'); nm=it.get('name')
         if not i or not nm or not isinstance(p,(int,float)) or isinstance(p,bool) or p<=0: bad+=1; continue
+        if is_note(nm): notes+=1; continue
         if i in prev:
             o=prev[i]
             if abs(p-o)>o*0.5 and abs(p-o)>50:
@@ -115,6 +121,7 @@ def main():
             elif p!=o: changed+=1
         rows[i]=(it,p)
     if bad>len(items)*0.02: raise SystemExit('ABORT too many bad rows')
+    if notes>20: raise SystemExit('ABORT too many heading rows')
     co=list(cfg['co']); cidx={c:j for j,c in enumerate(co)}
     out=[]; unknown_co=0
     for i,(it,p) in rows.items():
@@ -134,6 +141,7 @@ def main():
         lab=[(nm+' — '+br).strip(' —') for _c,nm,br,p in rs]
         seen=Counter(lab); done=set(); used=Counter()
         for (cd,nm,br,p),base in zip(rs,lab):
+            if is_note(nm): notes+=1; continue
             L=base+' · '+cd if (seen[base]>1 and cd) else base
             if (L,p) in done: continue
             if used[L]:
@@ -174,5 +182,5 @@ def main():
     ns={'updatedAt':upd,'count':len(items),'prices':{i:p for i,(it,p) in rows.items()},'pend':newpend,'hfp':hfp,'halim':hgot}
     open(sp,'wb').write(enc(sk,json.dumps(ns).encode()))
     status(upd,'updated')
-    print('OK rows=%d changed=%d held=%d bad=%d unknown_company=%d links=%d lost=%d catalog_items=%d catalog_held=%d halim=%d halim_bad=%d co=%d'%(len(out),changed,len(held),bad,unknown_co,len(links),len(lost),len(cat),catheld,hcount,len(hbad),len(co)))
+    print('OK rows=%d changed=%d held=%d bad=%d notes=%d unknown_company=%d links=%d lost=%d catalog_items=%d catalog_held=%d halim=%d halim_bad=%d co=%d'%(len(out),changed,len(held),bad,notes,unknown_co,len(links),len(lost),len(cat),catheld,hcount,len(hbad),len(co)))
 if __name__=='__main__': main()
